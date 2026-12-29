@@ -1,0 +1,28 @@
+"be_groups"
+,"uid","pid","title","groupMods"
+,1,0,"Editors","web_FrpFormAnswersFormanswers"
+"be_users"
+,"uid","pid","username","admin","usergroup","db_mountpoints","options"
+,1,0,"admin",1,"","",0
+,2,0,"editor",0,"1","10",0
+"pages"
+,"uid","pid","title","deleted","perms_userid","perms_everybody","TSconfig"
+,1,0,"Site",0,1,1,"templates.frappant/frp-form-answers.1 = frappant/frp-form-answers:Tests/Functional/Controller/Fixtures/TemplateOverride"
+,10,1,"Editor tree",0,1,1,""
+,11,10,"Editor subpage",0,1,1,""
+,12,10,"No show permission",0,1,0,""
+,13,10,"Deleted page",1,1,1,""
+,20,1,"Foreign tree",0,1,1,""
+,21,20,"Foreign subpage",0,1,1,""
+"tx_frpformanswers_domain_model_formentry"
+,"uid","pid","submit_uid","form","field_hash","answers","exported","crdate","deleted"
+,1,10,1,"contact","hash","{""name"":{""value"":""allowed-10"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,0
+,2,11,2,"contact","hash","{""name"":{""value"":""allowed-11"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,0
+,3,12,3,"contact","hash","{""name"":{""value"":""secret-12"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,0
+,4,13,4,"contact","hash","{""name"":{""value"":""secret-13"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,0
+,5,20,5,"foreign","hash","{""name"":{""value"":""secret-20"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,0
+,6,21,6,"foreign","hash","{""name"":{""value"":""secret-21"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,0
+,7,0,7,"rootform","hash","{""name"":{""value"":""secret-0"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,0
+,8,10,8,"contact","hash","{""name"":{""value"":""removed-10"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,1
+,9,20,9,"foreign","hash","{""name"":{""value"":""removed-20"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,1
+,10,0,10,"rootform","hash","{""name"":{""value"":""removed-0"",""conf"":{""label"":""Name"",""inputType"":""Text""}}}",0,1700000000,1

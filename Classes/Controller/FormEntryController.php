@@ -8,6 +8,7 @@ use Frappant\FrpFormAnswers\DataExporter\DataExporter;
 use Frappant\FrpFormAnswers\Domain\Model\FormEntry;
 use Frappant\FrpFormAnswers\Domain\Model\FormEntryDemand;
 use Frappant\FrpFormAnswers\Domain\Repository\FormEntryRepository;
+use Frappant\FrpFormAnswers\Utility\BackendUtility;
 use Frappant\FrpFormAnswers\Utility\FormAnswersUtility;
 use Frappant\FrpFormAnswers\View\FormEntry\ExportCsv;
 use Frappant\FrpFormAnswers\View\FormEntry\ExportXls;
@@ -72,6 +73,11 @@ class FormEntryController extends ActionController
 
         $this->pid = (int)($queryParams['id'] ?? (is_array($parsedBody) ? ($parsedBody['id'] ?? 0) : 0));
 
+        // Without a page the module shows the overview of all accessible ones
+        if ($this->pid !== 0) {
+            $this->assertPageAccess($this->pid);
+        }
+
         // The delete links ask before they act, and the class that does it is
         // only bound once this module is loaded. Core pulls it in on its own
         // through other modules, but not for a reason that has anything to do
@@ -93,7 +99,7 @@ class FormEntryController extends ActionController
         }
 
         $moduleTemplate->assign('pid', $this->pid);
-        $moduleTemplate->assign('formNames', $this->formAnswersUtility->getAllFormNames($this->pid));
+        $moduleTemplate->assign('formNames', BackendUtility::isPageAccessible($this->pid) ? $this->formAnswersUtility->getAllFormNames($this->pid) : []);
         $moduleTemplate->assign('settings', $this->settings);
 
         $this->createMenu($moduleTemplate);
@@ -107,6 +113,8 @@ class FormEntryController extends ActionController
      */
     public function showAction(FormEntry $formEntry): ResponseInterface
     {
+        $this->assertPageAccess((int)$formEntry->getPid());
+
         $moduleTemplate = $this->moduleTemplateFactory->create($this->request);
         $moduleTemplate->assign('formEntry', $formEntry);
 
@@ -133,7 +141,7 @@ class FormEntryController extends ActionController
             ->fetchOne();
 
         $moduleTemplate = $this->moduleTemplateFactory->create($this->request);
-        $moduleTemplate->assign('count', $count);
+        $moduleTemplate->assign('count', BackendUtility::isPageAccessible($this->pid) ? $count : 0);
 
         $this->createMenu($moduleTemplate);
         $this->createButtons($moduleTemplate);
@@ -153,7 +161,7 @@ class FormEntryController extends ActionController
         $pid = (int)($arguments['pid'] ?? $this->pid);
         $entry = $this->formEntryRepository->findByUid($uid);
 
-        if ($entry === null) {
+        if ($entry === null || !BackendUtility::isPageAccessible((int)$entry->getPid())) {
             $this->addFlashMessage(
                 LocalizationUtility::translate(
                     'LLL:EXT:frp_form_answers/Resources/Private/Language/locallang_be.xlf:flashmessage.entryNotFound.body',
@@ -192,6 +200,8 @@ class FormEntryController extends ActionController
      */
     public function removeAction(): ResponseInterface
     {
+        $this->assertPageAccess($this->pid);
+
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable('tx_frpformanswers_domain_model_formentry');
 
         $queryBuilder->delete('tx_frpformanswers_domain_model_formentry')
@@ -225,7 +235,7 @@ class FormEntryController extends ActionController
 
         $this->formEntryDemand = $demandObject;
         $moduleTemplate->assign('formEntryDemand', $demandObject);
-        $moduleTemplate->assign('formHashes', $this->formAnswersUtility->getAllFormHashes($this->pid));
+        $moduleTemplate->assign('formHashes', BackendUtility::isPageAccessible($this->pid) ? $this->formAnswersUtility->getAllFormHashes($this->pid) : []);
 
         $this->createMenu($moduleTemplate);
         $this->createButtons($moduleTemplate);
@@ -252,6 +262,7 @@ class FormEntryController extends ActionController
         $arguments = $this->request->getArguments();
         $format = (string)($arguments['format'] ?? '');
         $formEntryDemand->setAllPids((bool)($arguments['allPids'] ?? false));
+        $formEntryDemand->setAccessiblePids($this->formEntryRepository->findAccessiblePidsWithEntries());
 
         $exporter = $this->createExporter($format);
         if ($exporter === null) {
@@ -320,6 +331,8 @@ class FormEntryController extends ActionController
      */
     public function deleteFormnameAction(string $formName = ''): ResponseInterface
     {
+        $this->assertPageAccess($this->pid);
+
         if ($formName !== '') {
             $connection = $this->connectionPool->getConnectionForTable('tx_frpformanswers_domain_model_formentry');
 
@@ -393,6 +406,20 @@ class FormEntryController extends ActionController
     protected function getLanguageService(): LanguageService
     {
         return $GLOBALS['LANG'];
+    }
+
+    /**
+     * Refuses the request if the user may not access the page.
+     *
+     * The backend checks the "id" on its own, but only if it is an integer.
+     * It lets values such as "20x" or "020" pass, which end up as a page uid
+     * here all the same.
+     */
+    private function assertPageAccess(int $pid): void
+    {
+        if (!BackendUtility::isPageAccessible($pid)) {
+            $this->throwStatus(403, 'Forbidden', 'You don\'t have access to this page');
+        }
     }
 
     private function createExporter(string $format): ExportCsv|ExportXls|ExportXml|null

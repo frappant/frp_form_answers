@@ -34,6 +34,13 @@ class FormEntryDemand extends AbstractEntity
     protected $allPids = false;
 
     /**
+     * The pages the entries may come from, null for no restriction
+     *
+     * @var list<int>|null
+     */
+    protected ?array $accessiblePids = null;
+
+    /**
      * exportType
      *
      * @var string
@@ -154,6 +161,25 @@ class FormEntryDemand extends AbstractEntity
     public function isAllPids()
     {
         return $this->allPids;
+    }
+
+    /**
+     * @return list<int>|null
+     */
+    public function getAccessiblePids(): ?array
+    {
+        return $this->accessiblePids;
+    }
+
+    /**
+     * Restricts the demand to the given pages, no matter which ones it asks
+     * for. An empty list matches nothing, null lifts the restriction.
+     *
+     * @param list<int>|null $accessiblePids
+     */
+    public function setAccessiblePids(?array $accessiblePids): void
+    {
+        $this->accessiblePids = $accessiblePids;
     }
 
     /**

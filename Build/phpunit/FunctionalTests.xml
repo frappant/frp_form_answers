@@ -21,6 +21,8 @@
     </testsuites>
     <php>
         <ini name="display_errors" value="1"/>
+        <!-- The backend requests of a whole run do not fit into the 128M that php starts with -->
+        <ini name="memory_limit" value="1G"/>
         <env name="TYPO3_CONTEXT" value="Testing"/>
     </php>
 </phpunit>
