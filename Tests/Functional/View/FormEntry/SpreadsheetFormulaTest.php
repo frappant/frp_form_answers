@@ -64,7 +64,7 @@ final class SpreadsheetFormulaTest extends FunctionalTestCase
     #[DataProvider('formulas')]
     public function csvExportContainsTheAnswerAsText(string $value): void
     {
-        self::assertSame("'" . $value, $this->exportCsv($this->entry($value))[1][1]);
+        self::assertSame($this->neutralized($value), $this->exportCsv($this->entry($value))[1][1]);
     }
 
     #[Test]
@@ -74,7 +74,7 @@ final class SpreadsheetFormulaTest extends FunctionalTestCase
         $entry = $this->entry('Anna', $label);
 
         $this->assertTextInExcel($label, 'B1', $entry);
-        self::assertSame("'" . $label, $this->exportCsv($entry)[0][1]);
+        self::assertSame($this->neutralized($label), $this->exportCsv($entry)[0][1]);
     }
 
     #[Test]
@@ -115,6 +115,14 @@ final class SpreadsheetFormulaTest extends FunctionalTestCase
         $entry->setAnswers(['field' => ['value' => $value, 'conf' => ['label' => $label, 'inputType' => $inputType]]]);
 
         return $entry;
+    }
+
+    /**
+     * The apostrophe is right in front of the sign, behind any white space.
+     */
+    private function neutralized(string $value): string
+    {
+        return (string)preg_replace('/^\s*/', "$0'", $value);
     }
 
     private function assertTextInExcel(string $expected, string $coordinate, FormEntry $entry): void
