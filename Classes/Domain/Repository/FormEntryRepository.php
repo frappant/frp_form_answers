@@ -58,14 +58,15 @@ class FormEntryRepository extends Repository
     private function buildDemandQuery(FormEntryDemand $formEntryDemand, int $pid): QueryInterface
     {
         $query = $this->createQuery();
+        $pids = $this->resolveDemandedPids($formEntryDemand, $pid);
 
-        if ($formEntryDemand->getAllPids()) {
-            $settings = $query->getQuerySettings();
-            $settings->setRespectStoragePage(false);
-            $query->setQuerySettings($settings);
+        if ($pids === null) {
+            $query->getQuerySettings()->setRespectStoragePage(false);
         } else {
             $query->getQuerySettings()->setRespectStoragePage(true);
-            $query->getQuerySettings()->setStoragePageIds([$pid]);
+            // Extbase does not accept an empty list. No page has the uid -1,
+            // so a demand without any page matches nothing.
+            $query->getQuerySettings()->setStoragePageIds($pids !== [] ? $pids : [-1]);
         }
 
         $constraints = [];
@@ -91,6 +92,26 @@ class FormEntryRepository extends Repository
         $query->setOrderings(['uid' => QueryInterface::ORDER_ASCENDING]);
 
         return $query;
+    }
+
+    /**
+     * The pages a demand covers, null for every page there is.
+     *
+     * @return list<int>|null
+     */
+    private function resolveDemandedPids(FormEntryDemand $formEntryDemand, int $pid): ?array
+    {
+        $accessiblePids = $formEntryDemand->getAccessiblePids();
+
+        if ($formEntryDemand->getAllPids()) {
+            return $accessiblePids;
+        }
+
+        if ($accessiblePids !== null && !in_array($pid, $accessiblePids, true)) {
+            return [];
+        }
+
+        return [$pid];
     }
 
     /**
@@ -146,6 +167,28 @@ class FormEntryRepository extends Repository
         }
 
         return array_values(array_map('intval', $pids));
+    }
+
+    /**
+     * The pages with entries that the current backend user may access, null if
+     * the user is not restricted.
+     *
+     * @return list<int>|null
+     */
+    public function findAccessiblePidsWithEntries(): ?array
+    {
+        if (BackendUtility::isBackendAdmin()) {
+            return null;
+        }
+
+        $pids = $this->connectionPool->getQueryBuilderForTable(self::TABLE_NAME)
+            ->select('pid')
+            ->from(self::TABLE_NAME)
+            ->groupBy('pid')
+            ->executeQuery()
+            ->fetchFirstColumn();
+
+        return array_values(BackendUtility::filterPagesForAccess($pids));
     }
 
     /**

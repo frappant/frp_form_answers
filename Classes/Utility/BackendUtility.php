@@ -66,6 +66,15 @@ class BackendUtility extends BackendUtilityCore
     }
 
     /**
+     * Whether the current backend user may access the given page. The root
+     * level is no page, so only admins have access to it.
+     */
+    public static function isPageAccessible(int $pid): bool
+    {
+        return self::filterPagesForAccess([$pid]) !== [];
+    }
+
+    /**
      * Get current PID in backend / frontend contexts.
      *
      * Uses PSR-7 request data first. The superglobal fallback is only kept
