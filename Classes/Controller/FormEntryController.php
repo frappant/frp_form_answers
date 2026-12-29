@@ -4,6 +4,7 @@ namespace Frappant\FrpFormAnswers\Controller;
 use Frappant\FrpFormAnswers\DataExporter\DataExporter;
 use Frappant\FrpFormAnswers\Domain\Model\FormEntryDemand;
 use Frappant\FrpFormAnswers\Domain\Repository\FormEntryRepository;
+use Frappant\FrpFormAnswers\Utility\BackendUtility;
 use Frappant\FrpFormAnswers\Utility\FormAnswersUtility;
 use Frappant\FrpFormAnswers\View\FormEntry\ExportCsv;
 use Frappant\FrpFormAnswers\View\FormEntry\ExportXls;
@@ -120,6 +121,14 @@ class FormEntryController extends ActionController
         $this->persistenceManager = $persistenceManager;
     }
 
+    protected function initializeAction(): void
+    {
+        // Without a page the module shows the overview of all accessible ones
+        if ($this->pid !== 0) {
+            $this->assertPageAccess($this->pid);
+        }
+    }
+
     /**
      * action list, Show saved form entries from database
      *
@@ -135,7 +144,7 @@ class FormEntryController extends ActionController
             $moduleTemplate->assign('formEntriesStatus', $pageIds);
         }
         $moduleTemplate->assign('pid', $this->pid);
-        $moduleTemplate->assign('formNames', $this->formAnswersUtility->getAllFormNames([$this->pid]));
+        $moduleTemplate->assign('formNames', BackendUtility::isPageAccessible($this->pid) ? $this->formAnswersUtility->getAllFormNames([$this->pid]) : []);
         $moduleTemplate->assign('settings', $this->settings);
 
 
@@ -152,6 +161,8 @@ class FormEntryController extends ActionController
      */
     public function showAction(\Frappant\FrpFormAnswers\Domain\Model\FormEntry $formEntry): ResponseInterface
     {
+        $this->assertPageAccess((int)$formEntry->getPid());
+
         $this->view->assign('formEntry', $formEntry);
 
         $moduleTemplate = $this->moduleTemplateFactory->create($this->request);
@@ -176,7 +187,7 @@ class FormEntryController extends ActionController
             ->executeQuery()->fetchFirstColumn();
         //DebuggerUtility::var_dump($count);
         $moduleTemplate = $this->moduleTemplateFactory->create($this->request);
-        $moduleTemplate->assign('count', $count[0]);
+        $moduleTemplate->assign('count', BackendUtility::isPageAccessible($this->pid) ? $count[0] : 0);
 
         $this->createMenu($moduleTemplate);
 	    $this->createButtons($moduleTemplate);
@@ -196,6 +207,17 @@ class FormEntryController extends ActionController
         $uid = $arguments['uid'];
         $pid = $arguments['pid'];
         $entry = $this->formEntryRepository->findByUid($uid);
+
+        if ($entry === null || !BackendUtility::isPageAccessible((int)$entry->getPid())) {
+            $this->addFlashMessage(
+                'The entry does not exist',
+                'Entry not found',
+                \TYPO3\CMS\Core\Type\ContextualFeedbackSeverity::WARNING,
+                true
+            );
+
+            return $this->redirect('list', null, null, ['id' => $pid]);
+        }
 
         $this->formEntryRepository->remove($entry);
         $this->persistenceManager->persistAll();
@@ -217,6 +239,8 @@ class FormEntryController extends ActionController
      */
     public function removeAction()
     {
+        $this->assertPageAccess($this->pid);
+
         $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)->getQueryBuilderForTable('tx_frpformanswers_domain_model_formentry');
 
         $queryBuilder->delete('tx_frpformanswers_domain_model_formentry')
@@ -245,7 +269,7 @@ class FormEntryController extends ActionController
 
         $this->formEntryDemand = $demandObject;
         $moduleTemplate->assign('formEntryDemand', $demandObject);
-        $moduleTemplate->assign('formHashes', $this->formAnswersUtility->getAllFormHashes($this->pid));
+        $moduleTemplate->assign('formHashes', BackendUtility::isPageAccessible($this->pid) ? $this->formAnswersUtility->getAllFormHashes($this->pid) : []);
 
         $this->createMenu($moduleTemplate);
 	    $this->createButtons($moduleTemplate);
@@ -299,6 +323,7 @@ class FormEntryController extends ActionController
 
         $format = $this->request->getArguments()['format'];
         $formEntryDemand->setAllPids($this->request->getArguments()['allPids'] ?? false);
+        $formEntryDemand->setAccessiblePids($this->formEntryRepository->findAccessiblePidsWithEntries());
         $pid = (int)($_GET['id'] ?? 0);
 
         if($formEntryDemand) {
@@ -400,6 +425,7 @@ class FormEntryController extends ActionController
      * @throws \TYPO3\CMS\Extbase\Mvc\Exception\StopActionException
      */
     public function deleteFormnameAction($formName = ''){
+        $this->assertPageAccess($this->pid);
 
         if(strlen($formName) > 0){
 
@@ -418,6 +444,20 @@ class FormEntryController extends ActionController
                 true);
         }
         return $this->redirect('list', null, null, ['id' => $this->pid]);
+    }
+
+    /**
+     * Refuses the request if the user may not access the page.
+     *
+     * The backend checks the "id" on its own, but only if it is an integer.
+     * It lets values such as "20x" or "020" pass, which end up as a page uid
+     * here all the same.
+     */
+    private function assertPageAccess(int $pid): void
+    {
+        if (!BackendUtility::isPageAccessible($pid)) {
+            $this->throwStatus(403, 'Forbidden', 'You don\'t have access to this page');
+        }
     }
 
     /**

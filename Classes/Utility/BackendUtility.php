@@ -1,13 +1,10 @@
 <?php
 namespace Frappant\FrpFormAnswers\Utility;
 
-use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Backend\Utility\BackendUtility as BackendUtilityCore;
 use TYPO3\CMS\Core\Context\Context;
-use TYPO3\CMS\Core\Domain\Repository\PageRepository;
-use TYPO3\CMS\Core\Information\Typo3Version;
 
 /**
  * Class BackendUtility
@@ -22,10 +19,7 @@ class BackendUtility extends BackendUtilityCore
      */
     public static function isBackendAdmin()
     {
-        if (isset(self::getBackendUserAuthentication()->user)) {
-            return self::getBackendUserAuthentication()->user['admin'] === 1;
-        }
-        return false;
+        return ($GLOBALS['BE_USER'] ?? null) instanceof BackendUserAuthentication && $GLOBALS['BE_USER']->isAdmin();
     }
 
     /**
@@ -37,38 +31,33 @@ class BackendUtility extends BackendUtilityCore
      */
     public static function filterPagesForAccess(array $pids)
     {
-        if (!self::isBackendAdmin()) {
-            $pageRepository = GeneralUtility::makeInstance(PageRepository::class);
+        $pids = array_map('intval', $pids);
 
-            /**
-             * @todo check if this if block can be deleted
-             */
-            $t3Version = GeneralUtility::makeInstance(Typo3Version::class);
-
-            if (version_compare($t3Version->getBranch(), '10', '<')) {
-                $expressionBuilder = GeneralUtility::makeInstance(ConnectionPool::class)
-                    ->getQueryBuilderForTable('pages')
-                    ->expr()
-                ;
-                $oldExpression = $expressionBuilder->lt('pages.doktype', 200);
-                $newExpression = $expressionBuilder->neq('pages.doktype', PageRepository::DOKTYPE_RECYCLER);
-                $pageRepository->where_hid_del = str_replace(
-                    $oldExpression,
-                    $newExpression,
-                    $pageRepository->where_hid_del
-                );
-            }
-
-            $newPids = [];
-            foreach ($pids as $pid) {
-                $page = $pageRepository->getPage($pid);
-                if (self::getBackendUserAuthentication()->doesUserHaveAccess($page, 1)) {
-                    $newPids[] = $pid;
-                }
-            }
-            $pids = $newPids;
+        if (self::isBackendAdmin()) {
+            return $pids;
         }
-        return $pids;
+
+        $backendUser = $GLOBALS['BE_USER'] ?? null;
+        if (!$backendUser instanceof BackendUserAuthentication) {
+            return [];
+        }
+
+        return array_values(array_filter($pids, static function (int $pid) use ($backendUser): bool {
+            $page = $pid > 0 ? self::getRecord('pages', $pid) : null;
+
+            return is_array($page)
+                && $backendUser->isInWebMount($pid)
+                && $backendUser->doesUserHaveAccess($page, 1);
+        }));
+    }
+
+    /**
+     * Whether the current backend user may access the given page. The root
+     * level is no page, so only admins have access to it.
+     */
+    public static function isPageAccessible(int $pid): bool
+    {
+        return self::filterPagesForAccess([$pid]) !== [];
     }
 
     /**

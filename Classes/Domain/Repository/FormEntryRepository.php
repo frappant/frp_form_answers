@@ -3,6 +3,7 @@ namespace Frappant\FrpFormAnswers\Domain\Repository;
 
 use Frappant\FrpFormAnswers\Database\QueryGenerator;
 use Frappant\FrpFormAnswers\Domain\Model\FormEntryDemand;
+use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Persistence\Exception\IllegalObjectTypeException;
 use TYPO3\CMS\Extbase\Persistence\Generic\PersistenceManager;
@@ -36,14 +37,15 @@ class FormEntryRepository extends \TYPO3\CMS\Extbase\Persistence\Repository
     {
 
         $query = $this->createQuery();
+        $pids = $this->resolveDemandedPids($formEntryDemand, $pid);
 
-        if ($formEntryDemand->getAllPids()) {
-            $settings = $query->getQuerySettings();
-            $settings->setRespectStoragePage(false);
-            $query->setQuerySettings($settings);
+        if ($pids === null) {
+            $query->getQuerySettings()->setRespectStoragePage(false);
         } else {
             $query->getQuerySettings()->setRespectStoragePage(true);
-            $query->getQuerySettings()->setStoragePageIds([$pid]);
+            // Extbase does not accept an empty list. No page has the uid -1,
+            // so a demand without any page matches nothing.
+            $query->getQuerySettings()->setStoragePageIds($pids !== [] ? $pids : [-1]);
         }
 
 
@@ -68,6 +70,49 @@ class FormEntryRepository extends \TYPO3\CMS\Extbase\Persistence\Repository
     }
 
     /**
+     * The pages a demand covers, null for every page there is.
+     *
+     * @return int[]|null
+     */
+    private function resolveDemandedPids(FormEntryDemand $formEntryDemand, int $pid): ?array
+    {
+        $accessiblePids = $formEntryDemand->getAccessiblePids();
+
+        if ($formEntryDemand->getAllPids()) {
+            return $accessiblePids;
+        }
+
+        if ($accessiblePids !== null && !in_array($pid, $accessiblePids, true)) {
+            return [];
+        }
+
+        return [$pid];
+    }
+
+    /**
+     * The pages with entries that the current backend user may access, null if
+     * the user is not restricted.
+     *
+     * @return int[]|null
+     */
+    public function findAccessiblePidsWithEntries(): ?array
+    {
+        if (BackendUtility::isBackendAdmin()) {
+            return null;
+        }
+
+        $table = 'tx_frpformanswers_domain_model_formentry';
+        $pids = GeneralUtility::makeInstance(ConnectionPool::class)->getQueryBuilderForTable($table)
+            ->select('pid')
+            ->from($table)
+            ->groupBy('pid')
+            ->executeQuery()
+            ->fetchFirstColumn();
+
+        return BackendUtility::filterPagesForAccess($pids);
+    }
+
+    /**
      * Find all within a Page and all subpages
      *
      * @param int $pid start page identifier
@@ -85,9 +130,9 @@ class FormEntryRepository extends \TYPO3\CMS\Extbase\Persistence\Repository
             $pids = BackendUtility::filterPagesForAccess($pids);
         }
 
-        if (is_array($pids) && count($pids)) {
-            $query->matching($query->in('pid', $pids));
-        }
+        // No accessible page means no entry, not every entry. No page has the
+        // uid -1, and Extbase does not accept an empty list.
+        $query->matching($query->in('pid', $pids !== [] ? $pids : [-1]));
 
         $query->setOrderings(['pid' => QueryInterface::ORDER_ASCENDING]);
 
