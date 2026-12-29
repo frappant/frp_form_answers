@@ -162,17 +162,36 @@ class ExportCsv
                 $field = $field->format('r');
             }
 
-            $field = (string)$field;
-            // Neutralize spreadsheet formula injection: values starting with
-            // =, +, -, @, tab or CR would execute as formulas when the CSV is
-            // opened in Excel/LibreOffice
-            if (preg_match('/^[=+\-@\t\r]/', $field)) {
-                $field = "'" . $field;
-            }
+            $field = $this->neutralizeFormulas((string)$field, $enclosure);
             $output[] = preg_match("/(?:{$delimiter_esc}|{$enclosure_esc}|\s)/", $field) ? (
                 $enclosure . str_replace($enclosure, $enclosure . $enclosure, $field) . $enclosure
             ) : $field;
         }
         return implode($delimiter, $output) . "\n";
+    }
+
+    /**
+     * Puts an apostrophe in front of everything a spreadsheet would calculate
+     * instead of showing it.
+     *
+     * That is not only a value that starts with =, +, - or @. The file may be
+     * read with another separator than it was written with, and then every
+     * separator and every line break inside of a value starts a cell. Quotes
+     * and white space in front of the sign make no difference to that.
+     */
+    private function neutralizeFormulas(string $value, string $enclosure): string
+    {
+        // An apostrophe that is the text separator as well gets doubled in the
+        // file. At the start of a cell, two of them are an empty text that is
+        // gone after reading, four of them leave one in front of the sign.
+        $prefix = $enclosure === '\'' ? '\'\'' : '\'';
+
+        // Everything up to the sign is consumed, with or without a sign, so
+        // that a long run of separators is walked through only once.
+        return (string)preg_replace_callback(
+            '/((?:^|[,;\t\r\n])[\x00-\x20"\',;]*+)([=+\-@]|＝|＋|－|＠)?/',
+            static fn(array $match): string => $match[1] . (isset($match[2]) ? $prefix . $match[2] : ''),
+            $value,
+        );
     }
 }
