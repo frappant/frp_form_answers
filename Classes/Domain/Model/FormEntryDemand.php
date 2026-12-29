@@ -32,6 +32,13 @@ class FormEntryDemand extends \TYPO3\CMS\Extbase\DomainObject\AbstractEntity
     protected $allPids = false;
 
     /**
+     * The pages the entries may come from, null for no restriction
+     *
+     * @var array|null
+     */
+    protected ?array $accessiblePids = null;
+
+    /**
      * exportType
      *
      * @var string
@@ -154,6 +161,25 @@ class FormEntryDemand extends \TYPO3\CMS\Extbase\DomainObject\AbstractEntity
     public function isAllPids()
     {
         return $this->allPids;
+    }
+
+    /**
+     * @return int[]|null
+     */
+    public function getAccessiblePids(): ?array
+    {
+        return $this->accessiblePids;
+    }
+
+    /**
+     * Restricts the demand to the given pages, no matter which ones it asks
+     * for. An empty list matches nothing, null lifts the restriction.
+     *
+     * @param int[]|null $accessiblePids
+     */
+    public function setAccessiblePids(?array $accessiblePids): void
+    {
+        $this->accessiblePids = $accessiblePids;
     }
 
     /**
